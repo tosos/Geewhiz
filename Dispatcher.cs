@@ -11,6 +11,7 @@ public class Dispatcher : MonoBehaviour {
 
     private Dictionary<string, List<GameObject>>serialRecv;
     private Dictionary<string, List<GameObject>>parallelRecv;
+    private readonly Stack<List<GameObject>> spareCopies = new Stack<List<GameObject>>();
 
     public string debugMessage = "";
 
@@ -86,10 +87,16 @@ public class Dispatcher : MonoBehaviour {
             }
         }
 
-        if (parallelRecv.ContainsKey(message)) {
-            foreach(GameObject go in parallelRecv[message]) {
-                if (go != null) { go.SendMessage(message, parameter); }
+        if (parallelRecv.TryGetValue(message, out var receivers)) {
+            // Receivers may register or unregister while handling the message, so walk a copy.
+            // A nested Dispatch takes its own copy. Reusing them avoids garbage on each send.
+            var copy = spareCopies.Count > 0 ? spareCopies.Pop() : new List<GameObject>();
+            copy.AddRange(receivers);
+            foreach(GameObject go in copy) {
+                if (go != null && receivers.Contains(go)) { go.SendMessage(message, parameter); }
             }
+            copy.Clear();
+            spareCopies.Push(copy);
         }
     }
 
